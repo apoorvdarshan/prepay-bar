@@ -1,6 +1,6 @@
 {
   "name": "prepay-bar",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Your Gemini API prepaid credit in the Mac menu bar, with an alert before it runs out. This package installs the signed Mac app.",
   "bin": {
     "prepay-bar": "bin/prepay-bar.js"
