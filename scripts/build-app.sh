@@ -6,7 +6,8 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 VERSION="${APP_VERSION:-1.0.0}"
-BUILD="${APP_BUILD:-1}"
+# macOS keeps showing an old icon in notifications until the build number changes.
+BUILD="${APP_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 APP="build/Prepay Bar.app"
 
 swift build -c release
