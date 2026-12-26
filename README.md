@@ -36,13 +36,13 @@ restarts itself to give that memory back.
 
 ## Install
 
-Needs macOS 14 or later, Xcode's command line tools, and a Chromium browser signed in to
-[AI Studio](https://aistudio.google.com/billing).
-
 ```sh
-cd prepay-bar
-scripts/build-app.sh --install
+brew install --cask apoorvdarshan/tap/prepay-bar
 ```
+
+Or `npm install -g prepay-bar`, or [download the DMG](https://github.com/apoorvdarshan/prepay-bar/releases/latest/download/Prepay-Bar.dmg).
+All three are the same app, signed and notarized by Apple. Needs macOS 14 or later (Apple silicon or Intel) and a
+Chromium browser signed in to [AI Studio](https://aistudio.google.com/billing).
 
 On first launch macOS asks for two things:
 
@@ -71,17 +71,19 @@ Your Google cookies are as powerful as your password, so this is worth knowing:
 - These are Google's internal endpoints, not a public API. If Google changes the page, the app says it cannot read the
   balance instead of showing a wrong one, and notifies you once.
 - Alerts are only as fresh as the last check (every 5 minutes by default) and need your Mac awake.
+- Tested on Apple silicon with macOS 27. The Intel build and older macOS versions are untested.
 - Postpaid billing accounts have no balance, so they show spend only.
 - If the sign-in expires, open AI Studio in that browser once.
 
 ## Development
 
 ```sh
+scripts/build-app.sh --install               # build, sign and install; needs Xcode
 swift test                                   # parsing, currency, rates, alerts, cookie scoping
 swift run PrepayBar --render build/render    # draws every screen with sample data, no window
 "/Applications/Prepay Bar.app/Contents/MacOS/PrepayBar" --check   # what it can read, without personal details
 ```
 
-Exchange rates: [Rates By Exchange Rate API](https://www.exchangerate-api.com).
+Releases: [scripts/RELEASE.md](scripts/RELEASE.md). Exchange rates: [Rates By Exchange Rate API](https://www.exchangerate-api.com).
 
 MIT licensed. Not affiliated with or endorsed by Google. Gemini and Google AI Studio are trademarks of Google LLC.

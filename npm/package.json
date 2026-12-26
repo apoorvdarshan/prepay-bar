@@ -1,0 +1,43 @@
+{
+  "name": "prepay-bar",
+  "version": "1.0.0",
+  "description": "Your Gemini API prepaid credit in the Mac menu bar, with an alert before it runs out. This package installs the signed Mac app.",
+  "bin": {
+    "prepay-bar": "bin/prepay-bar.js"
+  },
+  "scripts": {
+    "postinstall": "node bin/prepay-bar.js postinstall"
+  },
+  "files": [
+    "bin/"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "prepayBar": {
+    "sha256": ""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apoorvdarshan/prepay-bar.git",
+    "directory": "npm"
+  },
+  "homepage": "https://github.com/apoorvdarshan/prepay-bar#readme",
+  "bugs": {
+    "url": "https://github.com/apoorvdarshan/prepay-bar/issues"
+  },
+  "keywords": [
+    "gemini",
+    "gemini-api",
+    "google-ai-studio",
+    "menu-bar",
+    "macos",
+    "billing",
+    "prepaid"
+  ],
+  "author": "Apoorv Darshan (https://apoorvdarshan.com)",
+  "license": "MIT"
+}
