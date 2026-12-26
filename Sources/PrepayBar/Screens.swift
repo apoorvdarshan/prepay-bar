@@ -181,7 +181,7 @@ struct SettingsView: View {
                 Picker("Browser", selection: $profileID) {
                     ForEach(profiles) { Text($0.label).tag($0.id) }
                 }
-                if store.isLoadingChoices {
+                if store.isLoadingChoices, store.choices.isEmpty {
                     LabeledContent("Billing account") { ProgressView().controlSize(.small) }
                 } else if let problem = store.choicesError {
                     Text(problem).foregroundStyle(.secondary)
@@ -220,7 +220,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { profileID = store.preferences.selection?.profileID ?? profiles.first?.id ?? "" }
-        .task(id: profileID) { if !profileID.isEmpty { await store.loadChoices(profileID: profileID) } }
+        .onChange(of: profileID) { store.loadChoices(profileID: profileID) }
     }
 
     /// The email only matters when there is more than one account to tell apart.

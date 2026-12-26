@@ -34,6 +34,8 @@ final class Store {
     @ObservationIgnored private let client = AIStudioClient(version: Store.version)
     @ObservationIgnored private var spendDate = Date.distantPast
     @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var choicesTask: Task<Void, Never>?
+    @ObservationIgnored private var choicesProfileID: String?
     @ObservationIgnored private var warnedAboutFailure = false
 
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -230,18 +232,30 @@ final class Store {
         }
     }
 
-    func loadChoices(profileID: String) async {
-        guard persists, !isLoadingChoices,
-              let profile = BrowserProfile.installed().first(where: { $0.id == profileID }) else { return }
-        isLoadingChoices = true
+    /// Runs in the store rather than the Settings view, so leaving that tab does not
+    /// cancel it. Picking another browser does.
+    func loadChoices(profileID: String) {
+        guard persists, let profile = BrowserProfile.installed().first(where: { $0.id == profileID }) else { return }
+        if isLoadingChoices, choicesProfileID == profileID { return }
+        choicesTask?.cancel()
+        if choicesProfileID != profileID { choices = [] }
+        choicesProfileID = profileID
         choicesError = nil
-        defer { isLoadingChoices = false }
-        do {
-            choices = try await selections(in: profile)
-            if choices.isEmpty { choicesError = PrepayError.noBillingAccount.errorDescription }
-        } catch {
-            choices = []
-            choicesError = error.localizedDescription
+        isLoadingChoices = true
+        choicesTask = Task {
+            var found: [Selection] = []
+            var problem: String?
+            do {
+                found = try await selections(in: profile)
+                if found.isEmpty { problem = PrepayError.noBillingAccount.errorDescription }
+            } catch {
+                problem = error.localizedDescription
+            }
+            // A newer request owns the state now.
+            guard !Task.isCancelled else { return }
+            choices = found
+            choicesError = problem
+            isLoadingChoices = false
         }
     }
 
