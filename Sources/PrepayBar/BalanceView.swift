@@ -1,4 +1,3 @@
-import Charts
 import PrepayCore
 import SwiftUI
 
@@ -13,140 +12,157 @@ extension Color {
 /// Balance, runway and recent spend. Shared by the menu bar popover and the window.
 struct BalanceView: View {
     let store: Store
+    let tankHeight: CGFloat
+    var showsDetails = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             if let error = store.error { ProblemView(error: error, store: store) }
             if let snapshot = store.snapshot {
-                balance(snapshot)
-                if let spend = snapshot.spend, !spend.days.isEmpty {
-                    Divider()
-                    SpendView(spend: spend, store: store)
-                }
+                tank(snapshot)
+                if let spend = snapshot.spend, !spend.days.isEmpty { SpendView(spend: spend, store: store) }
+                if showsDetails { details(snapshot) }
             } else if store.error == nil {
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text("Reading your balance…").foregroundStyle(.secondary)
+                Tank(level: nil, marks: [], isLow: false, animated: false) {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small).environment(\.colorScheme, .dark)
+                        Text("Reading your balance…")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, minHeight: 120)
+                .frame(height: tankHeight)
             }
         }
     }
 
-    @ViewBuilder
-    private func balance(_ snapshot: Snapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
+    private func tank(_ snapshot: Snapshot) -> some View {
+        Tank(level: store.level, marks: marks, isLow: store.isLow, animated: store.isLive) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(snapshot.selection.account.name)
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.callout).opacity(0.8).lineLimit(1)
                     .help("\(snapshot.selection.user.email), \(snapshot.selection.account.shortID)")
                 if let balance = snapshot.page.balance {
                     Text(balance.formatted())
-                        .font(.system(size: 40, weight: .semibold, design: .rounded))
+                        .font(.system(size: 46, weight: .bold, design: .rounded))
                         .monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                        .foregroundStyle(store.isLow ? Color.red : Color.primary)
                         .contentTransition(.numericText())
                         .accessibilityLabel("Credit balance \(balance.formatted())")
-                } else {
-                    Text("No prepaid credit").font(.title2.weight(.semibold))
-                    Text("This billing account pays after use, so there is no balance to watch. Pick another account in Settings.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if let level = store.level, let capacity = store.capacity {
-                LevelBar(level: level, marks: store.preferences.alertsOn
-                    ? store.thresholds.map { NSDecimalNumber(decimal: $0).doubleValue / capacity } : [], isLow: store.isLow)
-                VStack(alignment: .leading, spacing: 3) {
+                    Spacer(minLength: 8)
                     if let forecast = store.forecast {
-                        Text(Store.runway(forecast.days)).font(.callout.weight(.medium))
-                            .help("Based on \(store.money(forecast.perDay)) a day over the last 7 finished days")
+                        Text(Store.daysLeft(forecast.days)).font(.callout.weight(.semibold))
+                            .help("At this week’s pace: \(store.money(forecast.perDay)) a day over the last 7 finished days")
                     }
-                    if let line = topUpLine(snapshot.page) {
-                        Text(line).font(.callout).foregroundStyle(.secondary)
-                    }
+                } else {
+                    Text("No prepaid credit").font(.system(.title, design: .rounded, weight: .bold))
+                    Spacer(minLength: 8)
+                    Text("This account pays after use, so there is no balance to watch. Pick another account in Settings.")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+        .frame(height: tankHeight)
     }
 
-    private func topUpLine(_ page: PortalPage) -> String? {
-        var parts: [String] = []
-        if let topUp = page.lastTopUp { parts.append("\(topUp.formatted()) added \(page.lastTopUpDate ?? "")".trimmingCharacters(in: .whitespaces)) }
-        if let auto = page.autoReload { parts.append("Auto-reload \(auto ? "on" : "off")") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-}
-
-/// The tank. Notches show where the alerts sit.
-struct LevelBar: View {
-    let level: Double
-    let marks: [Double]
-    let isLow: Bool
-
-    var body: some View {
-        GeometryReader { space in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary)
-                Capsule().fill(isLow ? Color.red : Color.credit)
-                    .frame(width: level > 0 ? max(space.size.width * level, 10) : 0)
-                ForEach(marks.filter { $0 > 0 && $0 < 1 }, id: \.self) { mark in
-                    Rectangle().fill(Color(nsColor: .windowBackgroundColor))
-                        .frame(width: 2).offset(x: space.size.width * mark - 1)
-                }
-            }
+    private var marks: [TankMark] {
+        guard store.preferences.alertsOn, let capacity = store.capacity, capacity > 0 else { return [] }
+        return store.thresholds.map {
+            TankMark(level: NSDecimalNumber(decimal: $0).doubleValue / capacity,
+                     label: Money($0, store.currency).rounded())
         }
-        .frame(height: 10)
-        .accessibilityElement()
-        .accessibilityLabel("Credit left")
-        .accessibilityValue(level.formatted(.percent.precision(.fractionLength(0))))
+    }
+
+    private func details(_ snapshot: Snapshot) -> some View {
+        VStack(spacing: 7) {
+            if let topUp = snapshot.page.lastTopUp {
+                row("Last top-up", [topUp.formatted(), snapshot.page.lastTopUpDate].compactMap { $0 }.joined(separator: " on "))
+            }
+            if let auto = snapshot.page.autoReload { row("Auto-reload", auto ? "On" : "Off") }
+            row("Last checked", snapshot.date.formatted(date: .omitted, time: .shortened))
+        }
+        .font(.callout)
+    }
+
+    private func row(_ name: String, _ value: String) -> some View {
+        HStack {
+            Text(name).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
+/// Drawn by hand: thirty bars do not justify keeping the Charts framework in memory.
 struct SpendView: View {
     let spend: SpendReport
     let store: Store
-    @State private var selected: Date?
+    @State private var hovered: Int?
 
-    private var highlighted: DailySpend? {
-        selected.flatMap { date in spend.days.first { PageParser.pacific.isDate($0.day, inSameDayAs: date) } }
-    }
+    private nonisolated static let height: CGFloat = 72
 
-    /// One label a week, kept clear of both edges so none is cut off.
-    private var labelledDays: [Date] {
-        let last = spend.days.count - 1
-        return spend.days.enumerated().filter { (last - $0.offset) % 7 == 3 }.map { noon($0.element.day) }
-    }
-
-    private func noon(_ day: Date) -> Date { day.addingTimeInterval(12 * 3600) }
-
-    private var dayStyle: Date.FormatStyle {
+    private static let dayStyle: Date.FormatStyle = {
         var style = Date.FormatStyle.dateTime.day().month(.abbreviated)
         style.timeZone = PageParser.pacific.timeZone
         return style
-    }
+    }()
 
     var body: some View {
+        let days = spend.days
+        let highlighted = hovered.flatMap { days.indices.contains($0) ? days[$0] : nil }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(highlighted.map { $0.day.formatted(dayStyle) } ?? "Spent this month").foregroundStyle(.secondary)
+                Text(highlighted?.day.formatted(Self.dayStyle) ?? "Spent this month").foregroundStyle(.secondary)
                 Spacer()
-                Text(store.money(highlighted?.amount ?? spend.monthToDate())).fontWeight(.medium).monospacedDigit()
+                Text(store.money(highlighted?.amount ?? spend.monthToDate())).fontWeight(.semibold).monospacedDigit()
             }
             .font(.callout)
-            Chart(spend.days) { day in
-                BarMark(x: .value("Day", day.day, unit: .day, calendar: PageParser.pacific),
-                        y: .value("Spend", day.amount), width: .ratio(0.7))
-                    .foregroundStyle(Color.credit.opacity(highlighted == nil || highlighted == day ? 1 : 0.35))
-                    .cornerRadius(1.5)
+            GeometryReader { space in
+                let slot = space.size.width / CGFloat(max(days.count, 1))
+                let amounts = days.map(\.amount)
+                ZStack(alignment: .topLeading) {
+                    Bars(amounts: amounts, only: nil).fill(Color.credit.opacity(hovered == nil ? 1 : 0.35))
+                    if let hovered { Bars(amounts: amounts, only: hovered).fill(Color.credit) }
+                    // One label a week, kept clear of both edges.
+                    ForEach(Array(days.indices.filter { (days.count - 1 - $0) % 7 == 3 && $0 > 1 }), id: \.self) { index in
+                        Text(days[index].day.formatted(Self.dayStyle))
+                            .font(.caption).foregroundStyle(.secondary).fixedSize()
+                            .position(x: slot * (CGFloat(index) + 0.5), y: Self.height + 12)
+                    }
+                }
+                .contentShape(.rect)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point): hovered = min(max(Int(point.x / slot), 0), days.count - 1)
+                    case .ended: hovered = nil
+                    }
+                }
             }
-            .chartXSelection(value: $selected)
-            .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks(values: labelledDays) { _ in AxisValueLabel(format: dayStyle, anchor: .top) }
-            }
-            .environment(\.timeZone, PageParser.pacific.timeZone)
-            .frame(height: 84)
+            .frame(height: Self.height + 20)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("Daily Gemini API spend, last 30 days")
+            .accessibilityChildren {
+                ForEach(days) { day in
+                    Text(day.day.formatted(Self.dayStyle)).accessibilityValue(store.money(day.amount))
+                }
+            }
+        }
+    }
+
+    private struct Bars: Shape {
+        let amounts: [Double]
+        let only: Int?
+
+        func path(in rect: CGRect) -> Path {
+            guard let most = amounts.max(), most > 0 else { return Path() }
+            let slot = rect.width / CGFloat(amounts.count)
+            let width = slot * 0.72
+            var path = Path()
+            for (index, amount) in amounts.enumerated() where amount > 0 && (only == nil || only == index) {
+                let height = max(SpendView.height * amount / most, 2)
+                let bar = CGRect(x: slot * CGFloat(index) + (slot - width) / 2, y: SpendView.height - height, width: width, height: height)
+                path.addRoundedRect(in: bar, cornerSize: CGSize(width: min(3, height / 2), height: min(3, height / 2)))
+            }
+            return path
         }
     }
 }
@@ -179,6 +195,6 @@ struct ProblemView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quinary, in: .rect(cornerRadius: 10))
+        .background(.quinary, in: .rect(cornerRadius: 16, style: .continuous))
     }
 }

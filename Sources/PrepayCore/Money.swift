@@ -23,6 +23,13 @@ public struct Money: Sendable, Hashable, Codable {
             .precision(.fractionLength(0)).locale(locale))
     }
 
+    /// Whole amounts without empty decimals, for tight labels: ₹200, $2.50.
+    public func rounded(locale: Locale = .current) -> String {
+        guard amount == Decimal(Int(double)) else { return formatted(locale: locale) }
+        return amount.formatted(.currency(code: currency).presentation(.narrow)
+            .precision(.fractionLength(0)).locale(locale))
+    }
+
     /// Reads an amount from Google's page, which we always request in English, so
     /// "," groups digits and "." marks decimals whatever the currency.
     public static func parse(_ source: String, currency: String) -> Money? {

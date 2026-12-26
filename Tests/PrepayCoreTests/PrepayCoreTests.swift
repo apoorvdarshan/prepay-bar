@@ -23,6 +23,8 @@ private let us = Locale(identifier: "en_US")
         #expect(Money(1200, "JPY").formatted(locale: us) == "¥1,200")
         #expect(Money(12345.67, "USD").compact(locale: us) == "$12,346")
         #expect(Money(999.99, "USD").compact(locale: us) == "$999.99")
+        #expect(Money(200, "INR").rounded(locale: us) == "₹200")
+        #expect(Money(2.5, "USD").rounded(locale: us) == "$2.50")
     }
 }
 

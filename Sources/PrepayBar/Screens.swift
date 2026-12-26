@@ -7,13 +7,12 @@ struct PopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            BalanceView(store: store)
-            Divider()
+            BalanceView(store: store, tankHeight: 158)
             HStack {
-                Button("Buy Credits…") { store.openBilling() }
+                Button("Buy Credits…") { store.openBilling() }.buttonStyle(.borderedProminent)
                     .help("Opens AI Studio billing in your browser")
                 Spacer()
-                HStack(spacing: 4) {
+                HStack(spacing: 2) {
                     RefreshButton(store: store)
                     Button("Alerts", systemImage: "bell") { openWindow(.alerts) }.help("Alerts")
                     Button("Settings", systemImage: "gearshape") { openWindow(.settings) }.help("Settings")
@@ -22,8 +21,9 @@ struct PopoverView: View {
                 .labelStyle(.iconOnly).buttonStyle(.accessoryBar)
             }
         }
-        .padding(16)
-        .frame(width: 320)
+        .padding(14)
+        .frame(width: 330)
+        .tint(Palette.liquid)
     }
 }
 
@@ -41,38 +41,34 @@ struct WindowView: View {
     @Bindable var store: Store
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Section", selection: $store.tab) {
-                ForEach(Store.Tab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            .padding(.horizontal, 20).padding(.vertical, 12)
+        Group {
             switch store.tab {
             case .balance: balance
             case .alerts: AlertsView(store: store)
             case .settings: SettingsView(store: store)
             }
         }
-        .frame(width: 380, height: 500)
+        .tint(Palette.liquid)
+        .frame(width: 400, height: 515)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Section", selection: $store.tab) {
+                    ForEach(Store.Tab.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }
+            ToolbarItem(placement: .primaryAction) { RefreshButton(store: store).keyboardShortcut("r") }
+        }
     }
 
     private var balance: some View {
         VStack(spacing: 0) {
-            ScrollView { BalanceView(store: store).padding(20) }
-            Divider()
-            HStack {
-                Button("Buy Credits…") { store.openBilling() }
-                    .help("Opens AI Studio billing in your browser")
-                Spacer()
-                if let date = store.snapshot?.date {
-                    TimelineView(.everyMinute) { _ in
-                        Text("Updated \(date.formatted(date: .omitted, time: .shortened))")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                RefreshButton(store: store).labelStyle(.iconOnly).keyboardShortcut("r")
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            ScrollView { BalanceView(store: store, tankHeight: 200, showsDetails: true).padding(20) }
+                .scrollBounceBehavior(.basedOnSize)
+            Button { store.openBilling() } label: { Text("Buy Credits…").frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .help("Opens AI Studio billing in your browser")
+                .padding([.horizontal, .bottom], 20)
         }
     }
 }
@@ -223,10 +219,10 @@ struct SettingsView: View {
         .onChange(of: profileID) { store.loadChoices(profileID: profileID) }
     }
 
-    /// The email only matters when there is more than one account to tell apart.
+    /// Google names every first account "My Billing Account", so the email tells them apart.
     private func label(_ choice: Selection) -> String {
-        let name = "\(choice.account.name) (\(choice.account.currency))"
-        return store.choices.count > 1 ? "\(name), \(choice.user.email)" : name
+        let shared = store.choices.filter { $0.account.name == choice.account.name }.count > 1
+        return "\(shared ? choice.user.email : choice.account.name) (\(choice.account.currency))"
     }
 
     private var account: Binding<Selection?> {

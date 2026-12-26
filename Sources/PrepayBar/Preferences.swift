@@ -40,7 +40,7 @@ struct Preferences: Codable, Equatable {
     var alertsOn = true
     var notifyTopUp = false
     var refreshMinutes = 5
-    var showInDock = true
+    var showInDock = false
     var dockBadge = DockBadge.whenLow
     var menuBarStyle = MenuBarStyle.balance
 

@@ -27,7 +27,7 @@ so there is no key to paste and no extra login.
 - **Low-credit notifications.** Set up to five amounts. Each fires once per dip and resets after a top-up.
 - **Your own currency.** Amounts, alerts and defaults follow your billing account (₹, $, €, ¥…). Nothing is converted.
 - **Days left**, from your average spend over the last seven finished days.
-- **A small Dock app too**, with the balance on its icon if you want it. Turn the Dock icon off to keep only the menu bar.
+- **A small window too**, and an optional Dock icon that can carry the balance. Turn it on in Settings.
 
 ## Install
 

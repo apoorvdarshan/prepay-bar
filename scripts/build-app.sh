@@ -13,9 +13,13 @@ swift build -c release
 BIN="$(swift build -c release --show-bin-path)/PrepayBar"
 
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/AppIcon.iconset
-cp "$BIN" "$APP/Contents/MacOS/PrepayBar"
-
-"$BIN" --render build/render
+# SwiftPM records the oldest supported system as the SDK too, which makes newer
+# versions of macOS draw the app in their old style. Record the real SDK.
+vtool -set-build-version macos 14.0 "$(xcrun --sdk macosx --show-sdk-version)" -replace \
+    -output build/PrepayBar "$BIN" 2>/dev/null
+codesign --force --sign - build/PrepayBar
+build/PrepayBar --render build/render
+mv build/PrepayBar "$APP/Contents/MacOS/PrepayBar"
 for size in 16 32 128 256 512; do
     cp "build/render/icon-$size.png" "build/AppIcon.iconset/icon_${size}x${size}.png"
     cp "build/render/icon-$((size * 2)).png" "build/AppIcon.iconset/icon_${size}x${size}@2x.png"
@@ -35,6 +39,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${BUILD}</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+    <key>LSUIElement</key><true/>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSHumanReadableCopyright</key><string>MIT License. Not affiliated with Google.</string>

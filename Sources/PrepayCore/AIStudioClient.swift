@@ -31,16 +31,32 @@ public actor AIStudioClient {
     /// Google numbers the accounts signed in to one browser profile 0, 1, 2…
     public func googleAccounts(cookies: [Cookie]) async throws -> [GoogleAccount] {
         var found: [GoogleAccount] = []
-        for index in 0..<10 {
-            do {
-                let email = try await loadStudioPage(cookies: cookies, user: index)
-                // Past the last account, Google can fall back to the first one.
-                guard !found.contains(where: { $0.email == email }) else { break }
-                found.append(GoogleAccount(index: index, email: email))
-            } catch PrepayError.signedOut where !found.isEmpty {
-                break
-            } catch PrepayError.http where !found.isEmpty {
-                break
+        // Nobody can say how many there are, so look in small batches until one is missing.
+        for start in [0, 4, 8] {
+            let batch = await withTaskGroup(of: (Int, Result<String, Error>).self) { group in
+                for index in start..<min(start + 4, 10) {
+                    group.addTask {
+                        do { return (index, .success(try await self.loadStudioPage(cookies: cookies, user: index))) }
+                        catch { return (index, .failure(error)) }
+                    }
+                }
+                var results: [Int: Result<String, Error>] = [:]
+                for await (index, result) in group { results[index] = result }
+                return results
+            }
+            for index in batch.keys.sorted() {
+                switch batch[index]! {
+                case .success(let email):
+                    // Past the last account, Google can fall back to the first one.
+                    if found.contains(where: { $0.email == email }) { return found }
+                    found.append(GoogleAccount(index: index, email: email))
+                case .failure(let error):
+                    if found.isEmpty { throw error }
+                    switch error as? PrepayError {
+                    case .signedOut, .http: return found
+                    default: throw error
+                    }
+                }
             }
         }
         return found

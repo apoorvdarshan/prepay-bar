@@ -38,6 +38,9 @@ final class Store {
     @ObservationIgnored private var choicesProfileID: String?
     @ObservationIgnored private var warnedAboutFailure = false
 
+    /// False for sample data, which is drawn without animation.
+    var isLive: Bool { persists }
+
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
 
     init() {
@@ -107,13 +110,18 @@ final class Store {
             onChange()
         }
         do {
-            let reading = try await read(includeSpend: userInitiated || Date().timeIntervalSince(spendDate) > 1800)
+            let (reading, cookies) = try await readBalance()
             // The account may have been switched in Settings while this was loading.
             guard preferences.selection?.account == reading.selection.account else { return }
             let previous = snapshot
+            // The balance is what matters, so show it before asking for the spend history.
             snapshot = reading
-            reading.save()
             error = nil
+            onChange()
+            if userInitiated || reading.spend == nil || Date().timeIntervalSince(spendDate) > 1800 {
+                await readSpend(cookies: cookies)
+            }
+            snapshot?.save()
             failures = 0
             warnedAboutFailure = false
             await announce(reading, previous: previous)
@@ -132,7 +140,7 @@ final class Store {
         }
     }
 
-    private func read(includeSpend: Bool) async throws -> Snapshot {
+    private func readBalance() async throws -> (Snapshot, [Cookie]) {
         if preferences.selection == nil { try await discover() }
         guard var selection = preferences.selection else { throw PrepayError.noBillingAccount }
         guard let profile = BrowserProfile.installed().first(where: { $0.id == selection.profileID }) else {
@@ -158,18 +166,19 @@ final class Store {
         let known = snapshot?.selection.account == selection.account ? snapshot : nil
         if page.balance == nil, known?.page.balance != nil { throw PrepayError.pageChanged("the balance") }
 
-        var spend = known?.spend
-        if includeSpend || spend == nil {
-            // Thirty days, so the forecast also works at the start of a month. The balance
-            // is what matters, so a failure here keeps the older figures.
-            let start = PageParser.pacific.date(byAdding: .day, value: -29, to: Date())!
-            let parts = PageParser.pacific.dateComponents([.year, .month, .day], from: start)
-            if let fresh = try? await client.spend(account: selection.account, since: parts, cookies: cookies, user: selection.user.index) {
-                spend = fresh
-                spendDate = Date()
-            }
-        }
-        return Snapshot(selection: selection, page: page, spend: spend, date: Date())
+        return (Snapshot(selection: selection, page: page, spend: known?.spend, date: Date()), cookies)
+    }
+
+    /// Thirty days, so the forecast also works at the start of a month. A failure keeps
+    /// the older figures.
+    private func readSpend(cookies: [Cookie]) async {
+        guard let selection = snapshot?.selection else { return }
+        let start = PageParser.pacific.date(byAdding: .day, value: -29, to: Date())!
+        let parts = PageParser.pacific.dateComponents([.year, .month, .day], from: start)
+        guard let fresh = try? await client.spend(account: selection.account, since: parts, cookies: cookies, user: selection.user.index),
+              snapshot?.selection.account == selection.account else { return }
+        snapshot?.spend = fresh
+        spendDate = Date()
     }
 
     private func cookies(_ profile: BrowserProfile) async throws -> [Cookie] {
@@ -203,16 +212,22 @@ final class Store {
 
     private func selections(in profile: BrowserProfile) async throws -> [Selection] {
         let jar = try await cookies(profile)
-        var found: [Selection] = []
         let users: [GoogleAccount]
         do { users = try await client.googleAccounts(cookies: jar) } catch PrepayError.signedOut {
             throw PrepayError.signedOut(profile.label)
         }
-        for user in users {
-            let accounts = (try? await client.billingAccounts(cookies: jar, user: user.index)) ?? []
-            found += accounts.map { Selection(profileID: profile.id, user: user, account: $0) }
+        let client = client
+        let accounts = await withTaskGroup(of: (Int, [BillingAccount]).self) { group in
+            for user in users {
+                group.addTask { (user.index, (try? await client.billingAccounts(cookies: jar, user: user.index)) ?? []) }
+            }
+            var results: [Int: [BillingAccount]] = [:]
+            for await (index, result) in group { results[index] = result }
+            return results
         }
-        return found
+        return users.flatMap { user in
+            (accounts[user.index] ?? []).map { Selection(profileID: profile.id, user: user, account: $0) }
+        }
     }
 
     // MARK: Accounts
@@ -238,7 +253,8 @@ final class Store {
         guard persists, let profile = BrowserProfile.installed().first(where: { $0.id == profileID }) else { return }
         if isLoadingChoices, choicesProfileID == profileID { return }
         choicesTask?.cancel()
-        if choicesProfileID != profileID { choices = [] }
+        // Show the account in use straight away while the others load.
+        if choicesProfileID != profileID { choices = [preferences.selection].compactMap { $0 }.filter { $0.profileID == profileID } }
         choicesProfileID = profileID
         choicesError = nil
         isLoadingChoices = true
@@ -269,7 +285,7 @@ final class Store {
             let crossed = policy.evaluate(balance: balance.amount, thresholds: thresholds)
             if crossed != nil {
                 var body = "It dropped below your \(Money(crossed!, balance.currency).formatted()) alert."
-                if let forecast { body += " " + Self.runway(forecast.days) + "." }
+                if let forecast { body += " \(Self.daysLeft(forecast.days)) at this week’s pace." }
                 let sent = await notifier.send(id: "low", title: "Gemini credit is down to \(balance.formatted())",
                                                body: body, url: billingURL)
                 // If macOS refused it, leave the alert armed so it can still arrive later.
@@ -286,12 +302,12 @@ final class Store {
         }
     }
 
-    static func runway(_ days: Int) -> String {
+    static func daysLeft(_ days: Int) -> String {
         switch days {
-        case 0: "Less than a day left at this week’s pace"
-        case 1: "About 1 day left at this week’s pace"
-        case 365...: "More than a year left at this week’s pace"
-        default: "About \(days) days left at this week’s pace"
+        case 0: "Less than a day left"
+        case 1: "About 1 day left"
+        case 365...: "More than a year left"
+        default: "About \(days) days left"
         }
     }
 

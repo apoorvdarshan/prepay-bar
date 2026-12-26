@@ -3,7 +3,7 @@ import PrepayCore
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
     private let store = Store()
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
@@ -24,10 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem.button?.action = #selector(togglePopover)
         statusItem.button?.imagePosition = .imageLeading
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: PopoverView(store: store) { [weak self] tab in
-            self?.popover.performClose(nil)
-            self?.showWindow(tab)
-        })
+        popover.delegate = self
 
         store.onChange = { [weak self] in self?.update() }
         update()
@@ -109,6 +106,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func togglePopover() {
         guard let button = statusItem.button else { return }
         if popover.isShown { return popover.performClose(nil) }
+        popover.contentViewController = NSHostingController(rootView: PopoverView(store: store) { [weak self] tab in
+            self?.popover.performClose(nil)
+            self?.showWindow(tab)
+        })
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         if store.snapshot.map({ Date().timeIntervalSince($0.date) > 60 }) ?? true { Task { await store.refresh() } }
@@ -119,16 +120,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func showWindow(_ tab: Store.Tab?) {
         if let tab { store.tab = tab }
         if window == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: WindowView(store: store)))
+            let host = NSHostingController(rootView: WindowView(store: store))
+            host.sceneBridgingOptions = [.toolbars]
+            let window = NSWindow(contentViewController: host)
             window.title = "Prepay Bar"
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.titleVisibility = .hidden
+            window.toolbarStyle = .unified
+            window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
             window.isReleasedWhenClosed = false
+            window.delegate = self
             window.center()
             window.setFrameAutosaveName("main")
             self.window = window
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    // Closed views are thrown away rather than hidden, since this app spends nearly all
+    // of its life as a number in the menu bar.
+    func windowWillClose(_ notification: Notification) {
+        window = nil
+        releaseMemory()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        popover.contentViewController = nil
+        releaseMemory()
+    }
+
+    private func releaseMemory() {
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            malloc_zone_pressure_relief(nil, 0)
+        }
     }
 
     @objc private func showBalance() { showWindow(.balance) }
