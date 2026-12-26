@@ -4,12 +4,13 @@ Your Gemini API prepaid credit in the Mac menu bar, with an alert before it runs
 
 ```sh
 npm install -g prepay-bar
+prepay-bar install
 prepay-bar
 ```
 
 This installs the signed and notarized app from
 [GitHub Releases](https://github.com/apoorvdarshan/prepay-bar/releases) into Applications, after checking its SHA-256.
-Newer npm versions may ask you to allow the install script. If the app is not there afterwards, run `prepay-bar install`.
+The second command is there because newer npm versions do not run install scripts on their own.
 
 | Command | What it does |
 | --- | --- |

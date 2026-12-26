@@ -40,7 +40,7 @@ restarts itself to give that memory back.
 brew install --cask apoorvdarshan/tap/prepay-bar
 ```
 
-Or `npm install -g prepay-bar`, or [download the DMG](https://github.com/apoorvdarshan/prepay-bar/releases/latest/download/Prepay-Bar.dmg).
+Or `npm install -g prepay-bar && prepay-bar install`, or [download the DMG](https://github.com/apoorvdarshan/prepay-bar/releases/latest/download/Prepay-Bar.dmg).
 All three are the same app, signed and notarized by Apple. Needs macOS 14 or later (Apple silicon or Intel) and a
 Chromium browser signed in to [AI Studio](https://aistudio.google.com/billing).
 
