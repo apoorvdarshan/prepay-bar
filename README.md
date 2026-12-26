@@ -23,7 +23,7 @@ so there is no key to paste and no extra login.
 
 ## What it does
 
-- **Balance in the menu bar.** The coin drains as you spend and turns red when you are low.
+- **Balance in the menu bar.** Just the amount, red when you are low. A coin that drains as you spend is optional.
 - **Low-credit notifications.** Set up to five amounts. Each fires once per dip and resets after a top-up.
 - **Your own currency.** Amounts, alerts and defaults follow your billing account (₹, $, €, ¥…). Nothing is converted.
 - **Days left**, from your average spend over the last seven finished days.

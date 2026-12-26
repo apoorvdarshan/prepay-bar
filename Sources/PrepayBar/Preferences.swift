@@ -20,6 +20,18 @@ enum DockBadge: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum MenuBarStyle: String, Codable, CaseIterable, Identifiable {
+    case balance, coinAndBalance, coin
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .balance: "Balance"
+        case .coinAndBalance: "Coin and balance"
+        case .coin: "Coin"
+        }
+    }
+}
+
 struct Preferences: Codable, Equatable {
     var selection: Selection?
     /// Alert amounts per billing account, because each has its own currency.
@@ -30,9 +42,29 @@ struct Preferences: Codable, Equatable {
     var refreshMinutes = 5
     var showInDock = true
     var dockBadge = DockBadge.whenLow
-    var showAmountInMenuBar = true
+    var menuBarStyle = MenuBarStyle.balance
 
     private static let key = "preferences"
+
+    init() {}
+
+    /// Every field is optional on disk, so an update that adds a setting keeps the
+    /// account and alerts already chosen.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? values.decodeIfPresent(T.self, forKey: key)) ?? fallback
+        }
+        selection = try? values.decodeIfPresent(Selection.self, forKey: .selection)
+        thresholds = read(.thresholds, thresholds)
+        alertState = read(.alertState, alertState)
+        alertsOn = read(.alertsOn, alertsOn)
+        notifyTopUp = read(.notifyTopUp, notifyTopUp)
+        refreshMinutes = read(.refreshMinutes, refreshMinutes)
+        showInDock = read(.showInDock, showInDock)
+        dockBadge = read(.dockBadge, dockBadge)
+        menuBarStyle = read(.menuBarStyle, menuBarStyle)
+    }
 
     static func load(from defaults: UserDefaults = .standard) -> Preferences {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } ?? Preferences()

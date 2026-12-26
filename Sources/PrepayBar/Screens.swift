@@ -203,7 +203,9 @@ struct SettingsView: View {
                 Toggle("Open at login", isOn: $store.opensAtLogin)
             }
             Section("Appearance") {
-                Toggle("Show the amount in the menu bar", isOn: $store.preferences.showAmountInMenuBar)
+                Picker("Show in the menu bar", selection: $store.preferences.menuBarStyle) {
+                    ForEach(MenuBarStyle.allCases) { Text($0.title).tag($0) }
+                }
                 Toggle("Show in the Dock", isOn: $store.preferences.showInDock)
                 Picker("Balance on the Dock icon", selection: $store.preferences.dockBadge) {
                     ForEach(DockBadge.allCases) { Text($0.title).tag($0) }

@@ -58,13 +58,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let low = store.isLow
         let button = statusItem.button!
         let stale = store.error != nil
+        let title = preferences.menuBarStyle == .coin ? "" : store.balance?.compact() ?? ""
         if store.snapshot == nil, stale {
             button.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Balance unavailable")
+        } else if preferences.menuBarStyle == .balance, !title.isEmpty {
+            button.image = nil
         } else {
+            // Also stands in until the first balance arrives, so the item never vanishes.
             button.image = Artwork.menuBarCoin(level: store.level ?? 0, color: low ? .systemRed : nil)
         }
-        let title = preferences.showAmountInMenuBar ? store.balance?.compact() ?? "" : ""
-        button.attributedTitle = NSAttributedString(string: title.isEmpty ? "" : " " + title, attributes: [
+        button.attributedTitle = NSAttributedString(string: button.image == nil || title.isEmpty ? title : " " + title, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: low ? .semibold : .regular),
             .foregroundColor: low ? NSColor.systemRed : .labelColor,
         ])
