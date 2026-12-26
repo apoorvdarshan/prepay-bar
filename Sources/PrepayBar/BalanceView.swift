@@ -1,73 +1,29 @@
 import PrepayCore
 import SwiftUI
 
-extension Color {
-    static let credit = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.24, green: 0.78, blue: 0.62, alpha: 1)
-            : NSColor(srgbRed: 0.05, green: 0.52, blue: 0.40, alpha: 1)
-    })
-}
-
-/// Balance, runway and recent spend. Shared by the menu bar popover and the window.
+/// The Balance tab of the window.
 struct BalanceView: View {
     let store: Store
-    let tankHeight: CGFloat
-    var showsDetails = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             if let error = store.error { ProblemView(error: error, store: store) }
-            if let snapshot = store.snapshot {
-                tank(snapshot)
-                if let spend = snapshot.spend, !spend.days.isEmpty { SpendView(spend: spend, store: store) }
-                if showsDetails { details(snapshot) }
-            } else if store.error == nil {
-                Tank(level: nil, marks: [], isLow: false, animated: false) {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small).environment(\.colorScheme, .dark)
-                        Text("Reading your balance…")
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .frame(height: tankHeight)
-            }
+            Summary(store: store, snapshot: store.snapshot, isLow: store.isLow)
+            if let snapshot = store.snapshot { details(snapshot) }
         }
     }
 
-    private func tank(_ snapshot: Snapshot) -> some View {
-        Tank(level: store.level, marks: marks, isLow: store.isLow, animated: store.isLive) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(snapshot.selection.account.name)
-                    .font(.callout).opacity(0.8).lineLimit(1)
-                    .help("\(snapshot.selection.user.email), \(snapshot.selection.account.shortID)")
-                if let balance = snapshot.page.balance {
-                    Text(balance.formatted())
-                        .font(.system(size: 46, weight: .bold, design: .rounded))
-                        .monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                        .contentTransition(.numericText())
-                        .accessibilityLabel("Credit balance \(balance.formatted())")
-                    Spacer(minLength: 8)
-                    if let forecast = store.forecast {
-                        Text(Store.daysLeft(forecast.days)).font(.callout.weight(.semibold))
-                            .help("At this week’s pace: \(store.money(forecast.perDay)) a day over the last 7 finished days")
-                    }
-                } else {
-                    Text("No prepaid credit").font(.system(.title, design: .rounded, weight: .bold))
-                    Spacer(minLength: 8)
-                    Text("This account pays after use, so there is no balance to watch. Pick another account in Settings.")
-                        .font(.callout).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .frame(height: tankHeight)
-    }
+    /// The snapshot and the low state are passed in so SwiftUI knows when to update it.
+    private struct Summary: NSViewRepresentable {
+        let store: Store
+        let snapshot: Snapshot?
+        let isLow: Bool
 
-    private var marks: [TankMark] {
-        guard store.preferences.alertsOn, let capacity = store.capacity, capacity > 0 else { return [] }
-        return store.thresholds.map {
-            TankMark(level: NSDecimalNumber(decimal: $0).doubleValue / capacity,
-                     label: Money($0, store.currency).rounded())
+        func makeNSView(context: Context) -> SummaryView { SummaryView(store: store, width: 360, chartHeight: 130) }
+        func updateNSView(_ view: SummaryView, context: Context) { view.reload() }
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: SummaryView, context: Context) -> CGSize? {
+            let width = proposal.width ?? 360
+            return CGSize(width: width, height: nsView.height(width: width))
         }
     }
 
@@ -92,81 +48,6 @@ struct BalanceView: View {
     }
 }
 
-/// Drawn by hand: thirty bars do not justify keeping the Charts framework in memory.
-struct SpendView: View {
-    let spend: SpendReport
-    let store: Store
-    @State private var hovered: Int?
-
-    private nonisolated static let height: CGFloat = 72
-
-    private static let dayStyle: Date.FormatStyle = {
-        var style = Date.FormatStyle.dateTime.day().month(.abbreviated)
-        style.timeZone = PageParser.pacific.timeZone
-        return style
-    }()
-
-    var body: some View {
-        let days = spend.days
-        let highlighted = hovered.flatMap { days.indices.contains($0) ? days[$0] : nil }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(highlighted?.day.formatted(Self.dayStyle) ?? "Spent this month").foregroundStyle(.secondary)
-                Spacer()
-                Text(store.money(highlighted?.amount ?? spend.monthToDate())).fontWeight(.semibold).monospacedDigit()
-            }
-            .font(.callout)
-            GeometryReader { space in
-                let slot = space.size.width / CGFloat(max(days.count, 1))
-                let amounts = days.map(\.amount)
-                ZStack(alignment: .topLeading) {
-                    Bars(amounts: amounts, only: nil).fill(Color.credit.opacity(hovered == nil ? 1 : 0.35))
-                    if let hovered { Bars(amounts: amounts, only: hovered).fill(Color.credit) }
-                    // One label a week, kept clear of both edges.
-                    ForEach(Array(days.indices.filter { (days.count - 1 - $0) % 7 == 3 && $0 > 1 }), id: \.self) { index in
-                        Text(days[index].day.formatted(Self.dayStyle))
-                            .font(.caption).foregroundStyle(.secondary).fixedSize()
-                            .position(x: slot * (CGFloat(index) + 0.5), y: Self.height + 12)
-                    }
-                }
-                .contentShape(.rect)
-                .onContinuousHover { phase in
-                    switch phase {
-                    case .active(let point): hovered = min(max(Int(point.x / slot), 0), days.count - 1)
-                    case .ended: hovered = nil
-                    }
-                }
-            }
-            .frame(height: Self.height + 20)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Daily Gemini API spend, last 30 days")
-            .accessibilityChildren {
-                ForEach(days) { day in
-                    Text(day.day.formatted(Self.dayStyle)).accessibilityValue(store.money(day.amount))
-                }
-            }
-        }
-    }
-
-    private struct Bars: Shape {
-        let amounts: [Double]
-        let only: Int?
-
-        func path(in rect: CGRect) -> Path {
-            guard let most = amounts.max(), most > 0 else { return Path() }
-            let slot = rect.width / CGFloat(amounts.count)
-            let width = slot * 0.72
-            var path = Path()
-            for (index, amount) in amounts.enumerated() where amount > 0 && (only == nil || only == index) {
-                let height = max(SpendView.height * amount / most, 2)
-                let bar = CGRect(x: slot * CGFloat(index) + (slot - width) / 2, y: SpendView.height - height, width: width, height: height)
-                path.addRoundedRect(in: bar, cornerSize: CGSize(width: min(3, height / 2), height: min(3, height / 2)))
-            }
-            return path
-        }
-    }
-}
-
 struct ProblemView: View {
     let error: PrepayError
     let store: Store
@@ -183,9 +64,9 @@ struct ProblemView: View {
                 switch error {
                 case .needsFullDiskAccess:
                     Button("Open Full Disk Access") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+                        AppDelegate.openFullDiskAccess()
                     }
-                    Button("Relaunch") { AppDelegate.relaunch() }
+                    Button("Relaunch") { AppDelegate.relaunch(quietly: false) }
                 case .signedOut:
                     Button("Open AI Studio") { store.openBilling() }
                 default: EmptyView()
@@ -195,6 +76,6 @@ struct ProblemView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quinary, in: .rect(cornerRadius: 16, style: .continuous))
+        .background(.quinary, in: .rect(cornerRadius: 10))
     }
 }

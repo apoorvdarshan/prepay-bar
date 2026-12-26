@@ -1,32 +1,6 @@
 import PrepayCore
 import SwiftUI
 
-struct PopoverView: View {
-    let store: Store
-    let openWindow: (Store.Tab) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            BalanceView(store: store, tankHeight: 158)
-            HStack {
-                Button("Buy Credits…") { store.openBilling() }.buttonStyle(.borderedProminent)
-                    .help("Opens AI Studio billing in your browser")
-                Spacer()
-                HStack(spacing: 2) {
-                    RefreshButton(store: store)
-                    Button("Alerts", systemImage: "bell") { openWindow(.alerts) }.help("Alerts")
-                    Button("Settings", systemImage: "gearshape") { openWindow(.settings) }.help("Settings")
-                    Button("Quit", systemImage: "power") { NSApp.terminate(nil) }.help("Quit Prepay Bar")
-                }
-                .labelStyle(.iconOnly).buttonStyle(.accessoryBar)
-            }
-        }
-        .padding(14)
-        .frame(width: 330)
-        .tint(Palette.liquid)
-    }
-}
-
 struct RefreshButton: View {
     let store: Store
 
@@ -48,8 +22,7 @@ struct WindowView: View {
             case .settings: SettingsView(store: store)
             }
         }
-        .tint(Palette.liquid)
-        .frame(width: 400, height: 515)
+        .frame(width: 400, height: store.tab == .balance ? 400 : 490)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Section", selection: $store.tab) {
@@ -63,11 +36,11 @@ struct WindowView: View {
 
     private var balance: some View {
         VStack(spacing: 0) {
-            ScrollView { BalanceView(store: store, tankHeight: 200, showsDetails: true).padding(20) }
+            ScrollView { BalanceView(store: store).padding(20) }
                 .scrollBounceBehavior(.basedOnSize)
-            Button { store.openBilling() } label: { Text("Buy Credits…").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+            Button("Buy Credits…") { store.openBilling() }
                 .help("Opens AI Studio billing in your browser")
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding([.horizontal, .bottom], 20)
         }
     }

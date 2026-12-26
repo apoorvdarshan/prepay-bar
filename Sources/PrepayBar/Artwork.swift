@@ -1,20 +1,24 @@
 import AppKit
 
-/// The mark is a coin that drains: full after a top-up, empty when credit runs out.
+/// The logo is a duck. There is no deeper meaning.
 enum Artwork {
-    static func menuBarCoin(level: Double, color: NSColor?) -> NSImage {
-        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            let tint = color ?? .black
-            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 1.75, dy: 1.75))
-            ring.lineWidth = 1.5
-            tint.setStroke()
-            ring.stroke()
-            let inner = rect.insetBy(dx: 4, dy: 4)
-            NSBezierPath(ovalIn: inner).addClip()
-            tint.setFill()
-            // A sliver stays visible until the balance is really zero.
-            let height = level <= 0 ? 0 : max(inner.height * level, 1.5)
-            NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: height).fill()
+    /// In the menu bar the duck is one colour, with its eye and wing cut out.
+    static func menuBarDuck(color: NSColor?) -> NSImage {
+        let image = NSImage(size: NSSize(width: 21, height: 16), flipped: true) { rect in
+            let scale = rect.width / 960
+            let move = NSAffineTransform()
+            move.scale(by: scale)
+            move.translateX(by: -148, yBy: -281)
+            move.concat()
+            (color ?? .black).setFill()
+            body.fill()
+            NSBezierPath(roundedRect: NSRect(x: 890, y: 488, width: 214, height: 104), xRadius: 52, yRadius: 52).fill()
+            let context = NSGraphicsContext.current!
+            context.compositingOperation = .clear
+            NSBezierPath(ovalIn: NSRect(x: 762, y: 408, width: 96, height: 96)).fill()
+            let wing = wing
+            wing.lineWidth = 62
+            wing.stroke()
             return true
         }
         image.isTemplate = color == nil
@@ -22,7 +26,7 @@ enum Artwork {
     }
 
     static func appIcon(size: CGFloat) -> NSImage {
-        NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
+        NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             let unit = size / 1024
             let tile = NSRect(x: 100 * unit, y: 100 * unit, width: 824 * unit, height: 824 * unit)
             let shape = NSBezierPath(roundedRect: tile, xRadius: 185 * unit, yRadius: 185 * unit)
@@ -30,33 +34,59 @@ enum Artwork {
             let shadow = NSShadow()
             shadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
             shadow.shadowBlurRadius = 20 * unit
-            shadow.shadowOffset = NSSize(width: 0, height: -10 * unit)
+            shadow.shadowOffset = NSSize(width: 0, height: 10 * unit)
             shadow.set()
-            NSColor(srgbRed: 0.07, green: 0.16, blue: 0.16, alpha: 1).setFill()
+            NSColor(srgbRed: 0.992, green: 0.773, blue: 0.176, alpha: 1).setFill()
             shape.fill()
             NSGraphicsContext.restoreGraphicsState()
 
-            let coin = NSRect(x: 252 * unit, y: 252 * unit, width: 520 * unit, height: 520 * unit)
-            let cream = NSColor(srgbRed: 0.96, green: 0.94, blue: 0.87, alpha: 1)
-            let ring = NSBezierPath(ovalIn: coin)
-            ring.lineWidth = 52 * unit
-            cream.setStroke()
-            ring.stroke()
-
-            let inner = coin.insetBy(dx: 66 * unit, dy: 66 * unit)
-            NSBezierPath(ovalIn: inner).addClip()
-            let top = inner.minY + inner.height * 0.6
-            let wave = NSBezierPath()
-            wave.move(to: NSPoint(x: inner.minX, y: inner.minY))
-            wave.line(to: NSPoint(x: inner.minX, y: top))
-            wave.curve(to: NSPoint(x: inner.maxX, y: top),
-                       controlPoint1: NSPoint(x: inner.minX + inner.width * 0.35, y: top + 78 * unit),
-                       controlPoint2: NSPoint(x: inner.minX + inner.width * 0.65, y: top - 78 * unit))
-            wave.line(to: NSPoint(x: inner.maxX, y: inner.minY))
-            wave.close()
-            NSColor(srgbRed: 0.24, green: 0.78, blue: 0.62, alpha: 1).setFill()
-            wave.fill()
+            let move = NSAffineTransform()
+            move.translateX(by: 512 * unit, yBy: 512 * unit)
+            move.scale(by: 0.68 * unit)
+            move.translateX(by: -628, yBy: -650)
+            move.concat()
+            let ink = NSColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 1)
+            NSColor.white.setFill()
+            body.fill()
+            NSColor(srgbRed: 0.988, green: 0.502, blue: 0.086, alpha: 1).setFill()
+            bill.fill()
+            ink.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 824, y: 462, width: 44, height: 44)).fill()
+            ink.setStroke()
+            wing.stroke()
             return true
         }
+    }
+
+    // MARK: The duck, y pointing down
+
+    private static var body: NSBezierPath {
+        path(NSPoint(x: 544, y: 569), [
+            (503, 430, 600, 288, 763, 288), (880, 288, 965, 375, 965, 487), (965, 555, 935, 615, 887, 657),
+            (912, 690, 928, 733, 928, 780), (928, 920, 800, 1010, 560, 1010), (330, 1010, 196, 925, 196, 759),
+            (175, 725, 163, 700, 163, 662), (163, 625, 185, 581, 210, 581), (230, 581, 250, 628, 302, 628),
+            (350, 628, 420, 569, 544, 569),
+        ])
+    }
+
+    private static var bill: NSBezierPath {
+        NSBezierPath(roundedRect: NSRect(x: 890, y: 500, width: 202, height: 72), xRadius: 36, yRadius: 36)
+    }
+
+    private static var wing: NSBezierPath {
+        let wing = path(NSPoint(x: 359, y: 774), [(440, 832, 560, 832, 642, 750)])
+        wing.lineWidth = 25
+        wing.lineCapStyle = .round
+        return wing
+    }
+
+    private static func path(_ start: NSPoint, _ curves: [(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)]) -> NSBezierPath {
+        let path = NSBezierPath()
+        path.move(to: start)
+        for curve in curves {
+            path.curve(to: NSPoint(x: curve.4, y: curve.5), controlPoint1: NSPoint(x: curve.0, y: curve.1),
+                       controlPoint2: NSPoint(x: curve.2, y: curve.3))
+        }
+        return path
     }
 }

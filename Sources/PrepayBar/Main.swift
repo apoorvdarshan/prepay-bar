@@ -10,6 +10,13 @@ enum Main {
             Render.run(to: URL(fileURLWithPath: arguments[index + 1], isDirectory: true))
             return
         }
+        if arguments.contains("--read") {
+            Task {
+                await Reader.runHelper(includeSpend: arguments.contains("--spend"))
+                exit(0)
+            }
+            dispatchMain()
+        }
         if arguments.contains("--check") {
             Task { exit(await Check.run()) }
             dispatchMain()
@@ -23,7 +30,7 @@ enum Main {
 /// `--check` prints what the app can read, for bug reports. No email or account ID.
 enum Check {
     static func run() async -> Int32 {
-        let client = AIStudioClient(version: await Store.version)
+        let client = AIStudioClient(version: Store.version)
         for profile in BrowserProfile.installed() {
             do {
                 let cookies = try CookieReader.googleCookies(from: profile)

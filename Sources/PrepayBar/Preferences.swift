@@ -21,13 +21,13 @@ enum DockBadge: String, Codable, CaseIterable, Identifiable {
 }
 
 enum MenuBarStyle: String, Codable, CaseIterable, Identifiable {
-    case balance, coinAndBalance, coin
+    case duckAndBalance, balance, duck
     var id: Self { self }
     var title: String {
         switch self {
         case .balance: "Balance"
-        case .coinAndBalance: "Coin and balance"
-        case .coin: "Coin"
+        case .duckAndBalance: "Duck and balance"
+        case .duck: "Duck"
         }
     }
 }
@@ -42,7 +42,7 @@ struct Preferences: Codable, Equatable {
     var refreshMinutes = 5
     var showInDock = false
     var dockBadge = DockBadge.whenLow
-    var menuBarStyle = MenuBarStyle.balance
+    var menuBarStyle = MenuBarStyle.duckAndBalance
 
     private static let key = "preferences"
 

@@ -10,17 +10,24 @@ enum Render {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for dark in [false, true] {
             let suffix = dark ? "-dark" : ""
-            save(PopoverView(store: sample()) { _ in }, folder, "popover" + suffix, dark)
+            save(menu(sample()), folder, "menu" + suffix, dark)
             for tab in Store.Tab.allCases {
                 let store = sample()
                 store.tab = tab
                 save(WindowView(store: store), folder, "window-\(tab.rawValue.lowercased())" + suffix, dark)
             }
         }
-        save(PopoverView(store: sample(balance: 38.2)) { _ in }, folder, "popover-low", true)
-        save(PopoverView(store: sample(currency: "USD", balance: 12.4, topUp: 25, thresholds: [5], scale: 0.02, error: .signedOut("Chrome · Personal"))) { _ in },
-             folder, "popover-problem", false)
-        save(PopoverView(store: sample(currency: "INR", balance: nil)) { _ in }, folder, "popover-postpay", false)
+        save(menu(sample(balance: 38.2)), folder, "menu-low", true)
+        save(menu(sample(currency: "USD", balance: 12.4, topUp: 25, thresholds: [5], scale: 0.02, error: .signedOut("Chrome · Personal"))),
+             folder, "menu-problem", false)
+        save(menu(sample(currency: "INR", balance: nil)), folder, "menu-postpay", false)
+        for low in [false, true] {
+            let duck = NSImage(size: NSSize(width: 21, height: 21), flipped: false) { _ in
+                Artwork.menuBarDuck(color: low ? .systemRed : nil).draw(in: NSRect(x: 0, y: 2.5, width: 21, height: 16))
+                return true
+            }
+            write(bitmap(duck, pixels: 42), folder, low ? "duck-low" : "duck")
+        }
         for size in [16, 32, 64, 128, 256, 512, 1024] {
             write(bitmap(Artwork.appIcon(size: CGFloat(size)), pixels: size), folder, "icon-\(size)")
         }
@@ -45,12 +52,20 @@ enum Render {
                      preferences: preferences, error: error)
     }
 
+    private static func menu(_ store: Store) -> NSView {
+        SummaryView(store: store, width: AppDelegate.menuWidth, inset: AppDelegate.menuInset, showsProblem: true)
+    }
+
     private static func save(_ view: some View, _ folder: URL, _ name: String, _ dark: Bool) {
-        let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
+        save(NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor))) as NSView, folder, name, dark)
+    }
+
+    private static func save(_ host: NSView, _ folder: URL, _ name: String, _ dark: Bool) {
         let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let drawn = host.frame.size
         window.contentView = host
-        window.setContentSize(host.fittingSize)
+        window.setContentSize(host is SummaryView ? drawn : host.fittingSize)
         // Forms and charts need a few turns of the run loop to lay out.
         for _ in 0..<10 {
             host.layoutSubtreeIfNeeded()

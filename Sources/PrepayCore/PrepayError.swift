@@ -1,6 +1,6 @@
 import Foundation
 
-public enum PrepayError: LocalizedError, Equatable, Sendable {
+public enum PrepayError: LocalizedError, Codable, Equatable, Sendable {
     case noBrowserProfile(String)
     case needsFullDiskAccess(String)
     case unreadableCookies(String)
