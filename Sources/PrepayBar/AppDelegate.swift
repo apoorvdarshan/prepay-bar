@@ -182,8 +182,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         if let tab { tabs?.show(tab) }
         tabs?.reload()
-        NSApp.activate()
+        // From the menu bar this app is not the active one, and a plain `activate()` can be turned
+        // down: the window then opened behind other windows, as if the click had done nothing.
+        NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        window?.orderFrontRegardless()
     }
 
     func windowWillClose(_ notification: Notification) {
