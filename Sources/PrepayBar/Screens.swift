@@ -118,6 +118,10 @@ struct AlertsView: View {
         }
         .formStyle(.grouped)
         .task { denied = await store.notifier.isDenied() }
+        // Coming back from System Settings, where it may just have been turned on.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { denied = await store.notifier.isDenied() }
+        }
     }
 
     private func add() {

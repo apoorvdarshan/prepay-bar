@@ -57,5 +57,5 @@ if [[ "${1:-}" == "--install" ]]; then
     sleep 1
     rm -rf "/Applications/Prepay Bar.app"
     ditto "$APP" "/Applications/Prepay Bar.app"
-    open "/Applications/Prepay Bar.app"
+    open -g "/Applications/Prepay Bar.app"
 fi
