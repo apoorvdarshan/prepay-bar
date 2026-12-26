@@ -4,17 +4,19 @@ import PrepayCore
 /// Reads the balance from Google. Refreshes run this in a short-lived copy of the app,
 /// because networking keeps several megabytes for as long as its process lives.
 struct Reader {
-    private let client = AIStudioClient(version: Store.version)
+    private static let keysKey = "webKeys"
+    private let client = AIStudioClient(
+        version: Store.version, keyForHost: UserDefaults.standard.dictionary(forKey: Reader.keysKey) as? [String: String] ?? [:])
 
     /// One line of the helper's output.
-    private enum Message: Codable {
-        case reading(Snapshot), failure(PrepayError)
+    enum Message: Codable {
+        case reading(Snapshot), rates(Rates), failure(PrepayError)
     }
 
     // MARK: Helper process
 
     /// Yields the balance, then the same reading with fresh spend history if asked for.
-    static func inHelper(includeSpend: Bool) -> AsyncThrowingStream<Snapshot, Error> {
+    static func inHelper(includeSpend: Bool) -> AsyncThrowingStream<Message, Error> {
         AsyncThrowingStream { continuation in
             Task.detached {
                 let helper = Process()
@@ -26,10 +28,9 @@ struct Reader {
                 do {
                     try helper.run()
                     for try await line in output.fileHandleForReading.bytes.lines {
-                        switch try JSONDecoder().decode(Message.self, from: Data(line.utf8)) {
-                        case .reading(let snapshot): continuation.yield(snapshot)
-                        case .failure(let error): throw error
-                        }
+                        let message = try JSONDecoder().decode(Message.self, from: Data(line.utf8))
+                        if case .failure(let error) = message { throw error }
+                        continuation.yield(message)
                     }
                     continuation.finish()
                 } catch {
@@ -45,14 +46,24 @@ struct Reader {
             guard let data = try? JSONEncoder().encode(message) else { return }
             FileHandle.standardOutput.write(data + Data("\n".utf8))
         }
+        let reader = Reader()
+        let preferences = Preferences.load()
+        async let rates = preferences.currency != nil && Rates.saved?.isStale != false ? try? Rates.fetch() : nil
+        // Side by side with the balance, unless this is a first run without an account yet.
+        async let early = includeSpend ? reader.spend(preferences.selection) : nil
         do {
-            let reader = Reader()
-            var (reading, cookies) = try await reader.balance(selection: Preferences.load().selection, known: Snapshot.load())
+            var reading = try await reader.balance(selection: preferences.selection, known: Snapshot.load())
+            if let rates = await rates { send(.rates(rates)) }
             send(.reading(reading))
-            if includeSpend, let spend = await reader.spend(reading.selection, cookies: cookies) {
-                reading.spend = spend
-                send(.reading(reading))
+            if includeSpend {
+                var spend = await early
+                if reading.selection != preferences.selection { spend = await reader.spend(reading.selection) }
+                if let spend {
+                    reading.spend = spend
+                    send(.reading(reading))
+                }
             }
+            UserDefaults.standard.set(await reader.client.keyForHost, forKey: keysKey)
         } catch {
             send(.failure(error as? PrepayError ?? .offline))
         }
@@ -60,13 +71,16 @@ struct Reader {
 
     // MARK: Reading
 
-    private func balance(selection saved: Selection?, known: Snapshot?) async throws -> (Snapshot, [Cookie]) {
+    private func balance(selection saved: Selection?, known: Snapshot?) async throws -> Snapshot {
         var selection: Selection
         if let saved { selection = saved } else { selection = try await discover() }
         guard let profile = BrowserProfile.installed().first(where: { $0.id == selection.profileID }) else {
             throw PrepayError.noBrowserProfile(selection.profileID)
         }
         let cookies = try CookieReader.googleCookies(from: profile)
+        // Permission questions are over by now, so a minute means something is stuck. The
+        // app treats a helper that ends without a reading as a failed check.
+        alarm(60)
         let page: PortalPage
         do {
             page = try await client.portal(account: selection.account, cookies: cookies, user: selection.user.index)
@@ -84,12 +98,14 @@ struct Reader {
         }
         let known = known?.selection.account == selection.account ? known : nil
         if page.balance == nil, known?.page.balance != nil { throw PrepayError.pageChanged("the balance") }
-        return (Snapshot(selection: selection, page: page, spend: known?.spend, date: Date()), cookies)
+        return Snapshot(selection: selection, page: page, spend: known?.spend, date: Date())
     }
 
     /// Thirty days, so the forecast also works at the start of a month. Nil keeps the
     /// older figures.
-    private func spend(_ selection: Selection, cookies: [Cookie]) async -> SpendReport? {
+    private func spend(_ selection: Selection?) async -> SpendReport? {
+        guard let selection, let profile = BrowserProfile.installed().first(where: { $0.id == selection.profileID }),
+              let cookies = try? CookieReader.googleCookies(from: profile) else { return nil }
         let start = PageParser.pacific.date(byAdding: .day, value: -29, to: Date())!
         let parts = PageParser.pacific.dateComponents([.year, .month, .day], from: start)
         return try? await client.spend(account: selection.account, since: parts, cookies: cookies, user: selection.user.index)

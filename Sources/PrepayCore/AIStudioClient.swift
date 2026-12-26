@@ -12,11 +12,16 @@ public actor AIStudioClient {
 
     private let session: URLSession
     private let userAgent: String
-    /// Public web keys AI Studio ships in its own page. Found at runtime, never stored.
+    /// Public web keys AI Studio ships in its own page. Found at runtime.
     private var webKeys: [String] = []
-    private var keyForHost: [String: String] = [:]
+    /// The key each service accepts. Remembering these between checks skips loading the
+    /// page and trying them one by one, which was a third of the wait.
+    public private(set) var keyForHost: [String: String]
+    private var keysAreRemembered: Bool
 
-    public init(version: String = "1.0") {
+    public init(version: String = "1.0", keyForHost: [String: String] = [:]) {
+        self.keyForHost = keyForHost
+        keysAreRemembered = !keyForHost.isEmpty
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieAcceptPolicy = .never
@@ -117,21 +122,30 @@ public actor AIStudioClient {
 
     private func rpc(_ address: String, body: [Any], cookies: [Cookie], user: Int) async throws -> Data {
         let url = URL(string: address)!
-        let host = url.host()!
+        let data = try JSONSerialization.data(withJSONObject: body, options: [.withoutEscapingSlashes])
+        if keysAreRemembered, let key = keyForHost[url.host()!] {
+            do { return try await post(url, data, keys: [key], cookies: cookies, user: user) } catch PrepayError.http(let code) where code == 400 || code == 403 {
+                // Google may have rotated its keys, so look them up again.
+                keyForHost[url.host()!] = nil
+            }
+        }
         if webKeys.isEmpty { try await loadStudioPage(cookies: cookies, user: user) }
-        let candidates = keyForHost[host].map { [$0] } ?? webKeys
+        return try await post(url, data, keys: keyForHost[url.host()!].map { [$0] } ?? webKeys, cookies: cookies, user: user)
+    }
+
+    private func post(_ url: URL, _ body: Data, keys: [String], cookies: [Cookie], user: Int) async throws -> Data {
         var lastError: Error = PrepayError.pageChanged("the billing service")
-        for key in candidates {
+        for key in keys {
             var request = request(url, cookies: cookies)
             request.httpMethod = "POST"
-            request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.withoutEscapingSlashes])
+            request.httpBody = body
             request.setValue("application/json+protobuf", forHTTPHeaderField: "Content-Type")
             request.setValue(Self.authorization(cookies: cookies, now: Date()), forHTTPHeaderField: "Authorization")
             request.setValue(key, forHTTPHeaderField: "X-Goog-Api-Key")
             request.setValue(String(user), forHTTPHeaderField: "X-Goog-AuthUser")
             do {
                 let data = try await send(request)
-                keyForHost[host] = key
+                keyForHost[url.host()!] = key
                 return data
             } catch let error as PrepayError {
                 // A wrong web key answers 400 or 403, so try the next one.
@@ -139,9 +153,6 @@ public actor AIStudioClient {
                 lastError = error
             }
         }
-        // Google may have rotated its keys. Look them up again next time.
-        webKeys = []
-        keyForHost = [:]
         throw lastError
     }
 
@@ -156,10 +167,7 @@ public actor AIStudioClient {
             .compactMap { Range($0.range, in: html).map { String(html[$0]) } }
             .filter { seen.insert($0).inserted }
         guard !keys.isEmpty else { throw PrepayError.pageChanged("the billing service") }
-        if Set(keys) != Set(webKeys) {
-            webKeys = keys
-            keyForHost = [:]
-        }
+        webKeys = keys
         return PageParser.firstGroup(#""oPEP7c":"([^"]+@[^"]+)""#, in: html) ?? "Google account \(user + 1)"
     }
 

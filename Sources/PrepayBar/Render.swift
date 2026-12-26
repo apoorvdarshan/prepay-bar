@@ -1,6 +1,5 @@
 import AppKit
 import PrepayCore
-import SwiftUI
 
 /// `--render <folder>` draws the app with invented numbers, without showing a window.
 @MainActor
@@ -12,11 +11,14 @@ enum Render {
             let suffix = dark ? "-dark" : ""
             save(menu(sample()), folder, "menu" + suffix, dark)
             for tab in Store.Tab.allCases {
-                let store = sample()
-                store.tab = tab
-                save(WindowView(store: store), folder, "window-\(tab.rawValue.lowercased())" + suffix, dark)
+                save(MainWindow.pane(tab, sample()).view, folder, "window-\(tab.rawValue.lowercased())" + suffix, dark)
             }
         }
+        let rates = Rates(date: Date(), perDollar: ["USD": 1, "INR": 80, "EUR": 0.9])
+        for tab in Store.Tab.allCases {
+            save(MainWindow.pane(tab, sample(shownIn: "EUR", rates: rates)).view, folder, "converted-\(tab.rawValue.lowercased())", true)
+        }
+        save(menu(sample(shownIn: "EUR", rates: rates)), folder, "menu-converted", true)
         save(menu(sample(balance: 38.2)), folder, "menu-low", true)
         save(menu(sample(currency: "USD", balance: 12.4, topUp: 25, thresholds: [5], scale: 0.02, error: .signedOut("Chrome · Personal"))),
              folder, "menu-problem", false)
@@ -34,7 +36,8 @@ enum Render {
     }
 
     static func sample(currency: String = "INR", balance: Decimal? = Decimal(string: "640.25"), topUp: Decimal = 1000,
-                       thresholds: [Decimal] = [200, 50], scale: Double = 1, error: PrepayError? = nil) -> Store {
+                       thresholds: [Decimal] = [200, 50], scale: Double = 1, error: PrepayError? = nil,
+                       shownIn: String? = nil, rates: Rates? = nil) -> Store {
         let account = BillingAccount(resource: "billingAccounts/000000-000000-000000", name: "My Billing Account", currency: currency)
         let selection = Selection(profileID: BrowserProfile.installed().first?.id ?? "Chrome/Default",
                                   user: GoogleAccount(index: 0, email: "you@example.com"), account: account)
@@ -48,16 +51,15 @@ enum Render {
         preferences.thresholds = [account.id: thresholds]
         let page = PortalPage(balance: balance.map { Money($0, currency) }, lastTopUp: balance == nil ? nil : Money(topUp, currency),
                               lastTopUpDate: "Dec 12", autoReload: balance == nil ? nil : false)
-        return Store(sample: Snapshot(selection: selection, page: page, spend: SpendReport(total: nil, days: days), date: Date()),
-                     preferences: preferences, error: error)
+        preferences.currency = shownIn
+        let store = Store(sample: Snapshot(selection: selection, page: page, spend: SpendReport(total: nil, days: days), date: Date()),
+                     preferences: preferences, rates: rates, error: error)
+        store.pick(currency: shownIn)
+        return store
     }
 
     private static func menu(_ store: Store) -> NSView {
         SummaryView(store: store, width: AppDelegate.menuWidth, inset: AppDelegate.menuInset, showsProblem: true)
-    }
-
-    private static func save(_ view: some View, _ folder: URL, _ name: String, _ dark: Bool) {
-        save(NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor))) as NSView, folder, name, dark)
     }
 
     private static func save(_ host: NSView, _ folder: URL, _ name: String, _ dark: Bool) {
@@ -66,7 +68,7 @@ enum Render {
         let drawn = host.frame.size
         window.contentView = host
         window.setContentSize(host is SummaryView ? drawn : host.fittingSize)
-        // Forms and charts need a few turns of the run loop to lay out.
+        // Controls need a few turns of the run loop to lay out.
         for _ in 0..<10 {
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))

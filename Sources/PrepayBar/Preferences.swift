@@ -34,7 +34,9 @@ enum MenuBarStyle: String, Codable, CaseIterable, Identifiable {
 
 struct Preferences: Codable, Equatable {
     var selection: Selection?
-    /// Alert amounts per billing account, because each has its own currency.
+    /// Nil follows the billing account.
+    var currency: String?
+    /// Alert amounts per billing account and, when one was picked, currency.
     var thresholds: [String: [Decimal]] = [:]
     var alertState: [String: AlertPolicy] = [:]
     var alertsOn = true
@@ -56,6 +58,7 @@ struct Preferences: Codable, Equatable {
             (try? values.decodeIfPresent(T.self, forKey: key)) ?? fallback
         }
         selection = try? values.decodeIfPresent(Selection.self, forKey: .selection)
+        currency = try? values.decodeIfPresent(String.self, forKey: .currency)
         thresholds = read(.thresholds, thresholds)
         alertState = read(.alertState, alertState)
         alertsOn = read(.alertsOn, alertsOn)
@@ -86,6 +89,18 @@ struct Snapshot: Codable, Equatable {
 
     static func load() -> Snapshot? {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
+    }
+
+    func save() {
+        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+}
+
+extension Rates {
+    private static let key = "rates"
+
+    static var saved: Rates? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Rates.self, from: $0) }
     }
 
     func save() {

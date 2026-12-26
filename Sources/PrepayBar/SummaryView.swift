@@ -1,13 +1,14 @@
 import AppKit
 import PrepayCore
 
-/// Balance, days left and the last 30 days of spend. Drawn in AppKit because the menu
-/// bar menu uses it, and loading SwiftUI for that would double the app's memory.
+/// Balance, days left and the last 30 days of spend. Drawn in AppKit because SwiftUI
+/// would double the app's memory.
 final class SummaryView: NSView {
     private let store: Store
     private let chartHeight: CGFloat
     private let inset: CGFloat
     private let showsProblem: Bool
+    private let showsDetails: Bool
     private var hovered: Int? { didSet { if hovered != oldValue { needsDisplay = true } } }
     private var chart = NSRect.zero
 
@@ -17,11 +18,13 @@ final class SummaryView: NSView {
         return style
     }()
 
-    init(store: Store, width: CGFloat, chartHeight: CGFloat = 48, inset: CGFloat = 0, showsProblem: Bool = false) {
+    init(store: Store, width: CGFloat, chartHeight: CGFloat = 48, inset: CGFloat = 0, showsProblem: Bool = false,
+         showsDetails: Bool = false) {
         self.store = store
         self.chartHeight = chartHeight
         self.inset = inset
         self.showsProblem = showsProblem
+        self.showsDetails = showsDetails
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 0))
         reload()
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
@@ -76,25 +79,37 @@ final class SummaryView: NSView {
             if store.error == nil { text("Reading your balance…", body, .secondaryLabelColor) }
             return y + (inset > 0 ? 6 : 0)
         }
-        if let balance = snapshot.page.balance {
+        if let balance = store.balance {
             text(balance.formatted(), .monospacedDigitSystemFont(ofSize: 26, weight: .semibold), store.isLow ? .systemRed : .labelColor)
             if let forecast = store.forecast { text(Store.daysLeft(forecast.days), body, .secondaryLabelColor) }
+            if store.isConverted, let charged = snapshot.page.balance { text("\(charged.formatted()) in your account", body, .secondaryLabelColor) }
         } else {
             text("No prepaid credit", .systemFont(ofSize: 17, weight: .semibold), gap: 2)
             text("This account pays after use, so there is no balance to watch. Pick another account in Settings.", body, .secondaryLabelColor)
         }
-        guard let days = snapshot.spend?.days, !days.isEmpty else { return y + (inset > 0 ? 6 : 0) }
-
-        y += 14
-        let day = hovered.flatMap { days.indices.contains($0) ? days[$0] : nil }
-        let top = y
-        text(day?.day.formatted(Self.dayStyle) ?? "Spent this month", body, .secondaryLabelColor)
-        y = top
-        text(store.money(day?.amount ?? snapshot.spend!.monthToDate()), .monospacedDigitSystemFont(ofSize: 12, weight: .regular),
-             trailing: true, gap: 8)
-        chart = NSRect(x: space.minX, y: y, width: space.width, height: chartHeight)
-        if draws { drawChart(days) }
-        return chart.maxY + 18 + (inset > 0 ? 4 : 0)
+        func pair(_ name: String, _ value: String, gap: CGFloat) {
+            let top = y
+            text(name, body, .secondaryLabelColor)
+            y = top
+            text(value, .monospacedDigitSystemFont(ofSize: 12, weight: .regular), trailing: true, gap: gap)
+        }
+        if let days = snapshot.spend?.days, !days.isEmpty {
+            y += 14
+            let day = hovered.flatMap { days.indices.contains($0) ? days[$0] : nil }
+            pair(day?.day.formatted(Self.dayStyle) ?? "Spent this month", store.money(day?.amount ?? snapshot.spend!.monthToDate()), gap: 8)
+            chart = NSRect(x: space.minX, y: y, width: space.width, height: chartHeight)
+            if draws { drawChart(days) }
+            y = chart.maxY + 18
+        }
+        if showsDetails {
+            y += 16
+            if let topUp = snapshot.page.lastTopUp {
+                pair("Last top-up", [store.shown(topUp).formatted(), snapshot.page.lastTopUpDate].compactMap { $0 }.joined(separator: " on "), gap: 6)
+            }
+            if let auto = snapshot.page.autoReload { pair("Auto-reload", auto ? "On" : "Off", gap: 6) }
+            pair("Last checked", snapshot.date.formatted(date: .omitted, time: .shortened), gap: 0)
+        }
+        return y + (inset > 0 ? 4 : 0)
     }
 
     private func drawChart(_ days: [DailySpend]) {
@@ -134,9 +149,13 @@ final class SummaryView: NSView {
     override func accessibilityLabel() -> String? {
         var parts: [String] = []
         if showsProblem, let error = store.error { parts += [error.errorDescription, error.advice].compactMap { $0 } }
-        if let snapshot = store.snapshot { parts.append(snapshot.page.balance.map { "Credit balance \($0.formatted())" } ?? "No prepaid credit") }
+        if store.snapshot != nil { parts.append(store.balance.map { "Credit balance \($0.formatted())" } ?? "No prepaid credit") }
         if let forecast = store.forecast { parts.append(Store.daysLeft(forecast.days)) }
         if let spend = store.snapshot?.spend { parts.append("Spent this month \(store.money(spend.monthToDate()))") }
+        if showsDetails, let snapshot = store.snapshot {
+            if let topUp = snapshot.page.lastTopUp { parts.append("Last top-up \(store.shown(topUp).formatted())") }
+            if let auto = snapshot.page.autoReload { parts.append("Auto-reload \(auto ? "on" : "off")") }
+        }
         return parts.isEmpty ? "Reading your balance" : parts.joined(separator: ". ")
     }
 

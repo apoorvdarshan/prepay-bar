@@ -26,6 +26,57 @@ private let us = Locale(identifier: "en_US")
     }
 }
 
+@Suite struct AlertAmountTests {
+    @Test(arguments: [
+        ("₹1,000", "en_IN", "1000"), ("$2.50", "en_US", "2.5"), ("2.5", "en_US", "2.5"), ("2,50 €", "de_DE", "2.5"),
+        ("1.250,5", "de_DE", "1250.5"), ("¥500", "ja_JP", "500"), ("75", "fr_FR", "75"),
+    ])
+    func readsTypedAmounts(text: String, locale: String, expected: String) {
+        #expect(Money.typed(text, currency: "USD", locale: Locale(identifier: locale)) == Decimal(string: expected))
+    }
+
+    @Test(arguments: ["", "abc", "-5", "."]) func rejectsNonsense(text: String) {
+        #expect(Money.typed(text, currency: "USD", locale: us) == nil)
+    }
+
+    @Test(arguments: [(500.0, 10.0), (25, 0.5), (5, 0.1), (3, 0.1), (1_000_000, 20_000), (0, 0.01)])
+    func sliderSuitsTheCurrency(most: Double, step: Double) {
+        let scale = AlertScale(covering: [most, 0])
+        #expect(abs(scale.step - step) < step / 1000)
+        #expect(scale.top >= most && scale.top <= max(most, 0.5) + scale.step)
+    }
+
+    @Test func sliderStopsAtRoundAmountsAndNeverAtZero() {
+        let rupees = AlertScale(covering: [500]), dollars = AlertScale(covering: [25])
+        #expect(rupees.snap(203.7) == 200)
+        #expect(rupees.snap(0) == 10)
+        #expect(dollars.snap(4.8) == 5)
+        #expect(dollars.snap(4.6) == Decimal(string: "4.5"))
+    }
+
+    @Test func shortDropsOnlyEmptyDecimals() {
+        #expect(Money(200, "INR").short(locale: us) == "₹200")
+        #expect(Money(2.5, "USD").short(locale: us) == "$2.50")
+    }
+}
+
+@Suite struct RatesTests {
+    let rates = Rates(date: Date(), perDollar: ["USD": 1, "INR": 80, "EUR": 0.5])
+
+    @Test func convertsThroughTheDollar() {
+        #expect(rates.convert(160, from: "INR", to: "EUR") == 1)
+        #expect(rates.convert(2, from: "USD", to: "INR") == 160)
+        #expect(Rates(date: Date(), perDollar: [:]).convert(7, from: "INR", to: "INR") == 7)
+    }
+
+    @Test func missingRateIsNotGuessed() { #expect(rates.convert(1, from: "INR", to: "XYZ") == nil) }
+
+    @Test func goStaleAfterADay() {
+        #expect(!rates.isStale)
+        #expect(Rates(date: Date(timeIntervalSinceNow: -90_000), perDollar: [:]).isStale)
+    }
+}
+
 @Suite struct ErrorTests {
     @Test(arguments: [PrepayError.signedOut("Chrome · Personal"), .http(503), .offline])
     func survivesTheTripFromTheHelper(error: PrepayError) throws {

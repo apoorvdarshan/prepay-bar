@@ -23,6 +23,25 @@ public struct Money: Sendable, Hashable, Codable {
             .precision(.fractionLength(0)).locale(locale))
     }
 
+    /// Leaves out empty decimals: ₹200, but $2.50.
+    public func short(locale: Locale = .current) -> String {
+        guard amount == Decimal(double.rounded()) else { return formatted(locale: locale) }
+        return amount.formatted(.currency(code: currency).presentation(.narrow).precision(.fractionLength(0)).locale(locale))
+    }
+
+    /// Reads what someone typed, with or without a symbol, in their own number format.
+    public static func typed(_ text: String, currency: String, locale: Locale = .current) -> Decimal? {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.isLenient = true
+        formatter.generatesDecimalNumbers = true
+        let separators = [formatter.decimalSeparator, formatter.groupingSeparator].compactMap { $0 }.joined()
+        let digits = text.filter { $0.isNumber || separators.contains($0) }
+        guard !text.contains("-"), digits.contains(where: \.isNumber) else { return nil }
+        return (formatter.number(from: digits) as? NSDecimalNumber)?.decimalValue
+    }
+
     /// Reads an amount from Google's page, which we always request in English, so
     /// "," groups digits and "." marks decimals whatever the currency.
     public static func parse(_ source: String, currency: String) -> Money? {
@@ -50,7 +69,7 @@ public struct Money: Sendable, Hashable, Codable {
             currency == "CLP" || currency == "ARS" || currency == "NGN" ? 5000 : 1500
         case "COP": 20_000
         case "SEK", "NOK", "DKK", "ZAR", "MXN", "HKD", "CNY": 50
-        case "BRL", "PLN", "ILS", "MYR", "AED", "SAR", "QAR": 20
+        case "BRL", "PLN", "RON", "PEN", "ILS", "MYR", "AED", "SAR", "QAR": 20
         default: 5
         }
     }

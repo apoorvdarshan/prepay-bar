@@ -1,6 +1,5 @@
 import AppKit
 import PrepayCore
-import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
@@ -9,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Set while the menu is open.
     private var summary: SummaryView?
     private var window: NSWindow?
+    private var tabs: MainWindow?
     private var swap: Task<Void, Never>?
     private var timer: Timer?
     private var timerMinutes = 0
@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func update() {
         summary?.reload()
+        tabs?.reload()
         let preferences = store.preferences
         let low = store.isLow
         let button = statusItem.button!
@@ -165,28 +166,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // MARK: Window and menus
 
     private func showWindow(_ tab: Store.Tab?) {
-        if let tab { store.tab = tab }
         swap?.cancel()
         if window == nil {
-            let host = NSHostingController(rootView: WindowView(store: store))
-            host.sceneBridgingOptions = [.toolbars]
-            let window = NSWindow(contentViewController: host)
-            window.title = "Prepay Bar"
-            window.titleVisibility = .hidden
-            window.toolbarStyle = .unified
-            window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            let tabs = MainWindow(store: store)
+            let window = NSWindow(contentViewController: tabs)
+            window.toolbarStyle = .preference
+            window.styleMask = [.titled, .closable, .miniaturizable]
             window.isReleasedWhenClosed = false
             window.delegate = self
+            tabs.reload()
             window.center()
             window.setFrameAutosaveName("main")
+            self.tabs = tabs
             self.window = window
         }
+        if let tab { tabs?.show(tab) }
+        tabs?.reload()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
+        // Saves an amount that is still being typed.
+        window?.makeFirstResponder(nil)
         window = nil
+        tabs = nil
         swapForFreshCopy(after: 1)
     }
 
@@ -238,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         ])
         add("Window", [
             item("Balance", #selector(showBalance), "1", target: self),
-            item("Refresh", #selector(refreshNow), "", target: self), .separator(),
+            item("Refresh", #selector(refreshNow), "r", target: self), .separator(),
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Close", #selector(NSWindow.performClose(_:)), "w"),
         ])

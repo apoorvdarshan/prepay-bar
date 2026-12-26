@@ -21,14 +21,16 @@ so there is no key to paste and no extra login.
 ## What it does
 
 - **Balance in the menu bar.** A duck and the amount, both red when you are low. Either one can be hidden.
-- **Low-credit notifications.** Set up to five amounts. Each fires once per dip and resets after a top-up.
-- **Your own currency.** Amounts, alerts and defaults follow your billing account (₹, $, €, ¥…). Nothing is converted.
+- **Low-credit notifications.** Drag a slider or type an amount, and see how many days of warning it gives you. Up to five
+  alerts; each fires once per dip and resets after a top-up.
+- **Your own currency.** Amounts, alerts and slider steps follow your billing account (₹, $, €, ¥…). Or pick another of
+  about 160 currencies in Settings, converted with daily rates and shown next to the real amount.
 - **Days left**, from your average spend over the last seven finished days.
 - **A small window too**, and an optional Dock icon that can carry the balance. Turn it on in Settings.
 
 ## Light on memory
 
-About 16 MB while it sits in the menu bar; an empty menu bar app takes 14 MB on macOS 27. Checks run in a helper that
+About 15 MB while it sits in the menu bar; an empty menu bar app takes 14 MB on macOS 27. Checks run in a helper that
 exits after a few seconds, and after you use the menu or window the app quietly
 restarts itself to give that memory back.
 
@@ -60,6 +62,8 @@ Your Google cookies are as powerful as your password, so this is worth knowing:
 - They are never written anywhere or logged, and redirects are refused so they cannot follow one elsewhere.
 - The app only reads. It has no code that buys credits or changes billing.
 - The last balance, spend history and account email are saved in the app's preferences on your Mac.
+- If you pick a currency other than your account's, exchange rates are downloaded once a day from `open.er-api.com`. That
+  request says nothing about you or your balance. With the automatic currency it is never made.
 - There are no analytics and no server.
 
 ## Limits
@@ -73,9 +77,11 @@ Your Google cookies are as powerful as your password, so this is worth knowing:
 ## Development
 
 ```sh
-swift test                                   # parsing, currency, alerts, cookie scoping
+swift test                                   # parsing, currency, rates, alerts, cookie scoping
 swift run PrepayBar --render build/render    # draws every screen with sample data, no window
 "/Applications/Prepay Bar.app/Contents/MacOS/PrepayBar" --check   # what it can read, without personal details
 ```
+
+Exchange rates: [Rates By Exchange Rate API](https://www.exchangerate-api.com).
 
 MIT licensed. Not affiliated with or endorsed by Google. Gemini and Google AI Studio are trademarks of Google LLC.
