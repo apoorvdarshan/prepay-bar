@@ -18,7 +18,7 @@
     "node": ">=18"
   },
   "prepayBar": {
-    "sha256": "f1ad936c4ba400da081015247ef5d655776a587b594f08eb5ff990ca661a8aa1"
+    "sha256": "7845f14ffa979f473079e25c19777294b26ceaae1ef942ea4e734120734a60f5"
   },
   "repository": {
     "type": "git",
